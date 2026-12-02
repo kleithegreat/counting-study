@@ -1,0 +1,358 @@
+% CS 5306 / INFO 5306 Project 3 report.
+% Build: nix run .#report   (or pdflatex/bibtex/pdflatex/pdflatex)
+% Every result in this file comes from results/results.json, written by analysis/analyze.py.
+
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage{booktabs}
+\usepackage{graphicx}
+
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+
+\begin{document}
+
+\title{Does a Lottery Buy More Effort? Fixed versus Lottery Bonuses for Crowd Workers}
+\subtitle{CS 5306 / INFO 5306, Project 3}
+
+\author{Kevin Lei}
+\affiliation{\institution{Cornell University}\country{}}
+\email{kl2344@cornell.edu}
+
+\author{Kyungmin Nam}
+\affiliation{\institution{Cornell University}\country{}}
+\email{kn467@cornell.edu}
+
+\author{Brittany Sun}
+\affiliation{\institution{Cornell University}\country{}}
+\email{bs835@cornell.edu}
+
+\begin{abstract}
+Prospect theory predicts that people overweight small probabilities, so a small chance at a
+large prize should feel worth more than a sure payment with the same expected value. We asked
+whether a requester can use this to get more careful work for the same bonus budget. On
+Prolific, 50 workers counted the 7s in grids of digits under a 25-second limit per grid.
+Everyone earned a bonus for counting at least 7 of 9 grids exactly right. Half were paid a
+fixed \$0.25 for qualifying; the other half were entered into a draw for one \$3 prize among
+qualifiers in their group. The lottery did not help. Lottery workers counted $4.63$ of 8
+grids right against $4.78$ for fixed-bonus workers (difference $-0.16$, 95\% CI $[-1.44,
+1.12]$, $p=0.81$), and they spent the same time per grid ($18.0$ versus $18.2$ seconds).
+Per-grid models agree. With 23 and 24 included workers per group the study can detect only
+large effects ($d \approx 0.84$), but the point estimate is close to zero and slightly
+favors the fixed bonus. Consistent with earlier real-effort experiments, we find no sign that
+probability weighting buys effort.
+\end{abstract}
+
+\maketitle
+
+\section{Question and Hypothesis}
+
+\textbf{Probability weighting.} People do not weigh outcomes by their probabilities. In
+prospect theory~\cite{kahneman1979prospect,tversky1992advances,wikiprospect}, decisions run
+through a weighting function that overweights small probabilities and underweights moderate
+and large ones. This is one reason the same person buys a lottery ticket and insurance: a 1
+in 20 chance of a prize feels like more than 5\%.
+
+\textbf{Expected effect on crowd work.} Requesters often pay a small fixed bonus for accurate
+work. If workers overweight small chances, paying the same budget as a lottery, a small chance
+at a larger prize, should make the bonus feel larger and lead workers to work more carefully,
+at no extra cost to the requester.
+
+\textbf{Question.} When the expected bonus is held about equal, does a lottery bonus produce
+more careful work than a fixed bonus on a counting task where accuracy depends on effort?
+
+\textbf{Hypothesis.} Yes. We expected lottery workers to count more grids exactly right, make
+smaller counting errors, and spend more time per grid. We held the prediction loosely. A
+lottery is also riskier, and workers may discount a prize they are unlikely to win, which
+would push the effect toward zero.
+
+\textbf{Related work.} Financial incentives in crowd work often change how much people do
+more than how well they do it. Mason and Watts~\cite{mason2009financial} found that higher pay
+increased the quantity of work but not its accuracy, and Camerer and
+Hogarth~\cite{camerer1999effects} found in a review of laboratory experiments that incentives
+help most on tasks where effort directly improves performance. Ho et
+al.~\cite{ho2015incentivizing} showed that performance-based bonuses can raise quality when a
+task is effort-responsive, and Ikeda and Bernstein~\cite{ikeda2016pay} showed that the way a
+payment is framed changes productivity. The closest test of our question is DellaVigna and
+Pope's real-effort experiment with 18 incentive treatments~\cite{dellavigna2018motivates},
+which included probabilistic piece rates; they report that they ``do not find evidence of
+probability weighting.'' Our counting task follows the counting tasks used in experimental
+economics~\cite{abeler2011reference}.
+
+\section{The Experiment}
+
+\subsection{The precise question}
+
+Between subjects, with the expected value of the bonus about equal, does paying a
+\emph{lottery} bonus rather than a \emph{fixed} bonus change (1) the number of grids a worker
+counts exactly right, (2) the size of counting errors, and (3) the time spent per grid?
+
+\subsection{The task}
+
+Each worker saw 9 grids of digits, 10 rows by 10 columns, one at a time, and typed how many
+7s each contained. Each grid had a visible 25-second timer. When it ran out, whatever had been
+typed was submitted and the next grid appeared. The Submit button stayed disabled until the
+box held a whole number, so a worker could not skip a grid by submitting a blank answer; a grid
+left blank when the timer ran out counts as wrong.
+
+Eight grids were counting grids, holding 8, 10, 11, 13, 15, 16, 18 and 20 sevens. Half of the
+remaining 80 to 92 cells were the look-alike digits 1 and 4, which force careful scanning, and the
+rest were other digits. The ninth grid was an attention check: all zeros except three 7s. It
+was mixed in at a random position without being announced and counted toward the bonus like
+any other grid, so it needed no explanation. Grid order was randomized per worker. The digits
+were drawn on an HTML canvas rather than as text, so a worker could not count the 7s with the
+browser's find function.
+
+\subsection{Source of data}
+
+We generated the grids with a Python script with a fixed seed, so the correct count for every
+grid is known exactly and every worker saw the same grids. No outside data were used.
+
+\subsection{Conditions}
+
+\begin{table}[t]
+  \caption{The two conditions. The bonus rule is the same; only the payout differs.}
+  \label{tab:conditions}
+  \small
+  \begin{tabular}{p{0.16\columnwidth}p{0.48\columnwidth}p{0.22\columnwidth}}
+    \toprule
+    Condition & Bonus for 7+ of 9 grids exactly right & Expected value \\
+    \midrule
+    Fixed   & \$0.25 to every qualifying worker & \$0.25 \\
+    Lottery & One \$3 prize drawn among qualifying workers in this condition (about 25 take
+              part) & about \$0.25 if 12 qualify \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:conditions} gives the two conditions. Lottery workers were told the exact rule,
+including that about 25 people take part in their version of the study, and not invented odds.
+We expected about half of each group to qualify, which makes the prize worth about \$0.25 to a
+qualifier. The lottery is real: the winner was drawn with a seed fixed in our code repository
+before data collection, and both bonuses are paid through Prolific's bonus system. Each worker
+saw only their own condition, and the Prolific listing said only that a bonus for accurate
+counting was available.
+
+\subsection{Procedure}
+
+Workers accepted the study on Prolific~\cite{palan2018prolific} and were sent to our study
+page. After consenting, each was assigned a condition by DataPipe~\cite{deleeuw2024datapipe},
+which hands out condition numbers in sequence so the groups stay balanced. They read the
+instructions and their bonus rule, which was repeated above every grid, and answered one
+multiple-choice question about what happens if they count 7 of 9 grids right. This was our
+manipulation check. The options described only the worker's own bonus, so the question never
+revealed the other condition, and a worker could not start until they answered it correctly.
+After the grids, workers rated their effort from 1 to 7. The page then saved the data through
+DataPipe to Google Drive and redirected the worker to Prolific's completion page.
+
+Workers had to use a computer, and the study was estimated at 4 minutes with a base payment of
+\$0.54, Prolific's \$8 per hour minimum. We soft-launched with 10 places to check completion
+time and how many workers qualified for the bonus, then opened the remaining 40. The design did
+not change between the two, so the first 10 workers are part of the data.
+
+\subsection{Measures and analysis}
+
+The outcomes are the number of the 8 counting grids a worker got exactly right, the absolute
+counting error per grid, and seconds per grid. We compare conditions per person with Welch's
+$t$-test and a Mann--Whitney test. Per grid, we fit a logistic model of correctness with
+generalized estimating equations clustered by worker, and linear mixed models with a random
+intercept per worker for absolute error and for seconds; all three include grid fixed effects.
+The timing model uses only grids answered before the timer ran out. We exclude from the analysis
+workers who failed the attention grid and repeat attempts; bonuses follow the rule workers were
+shown, whether or not they are excluded.
+
+\subsection{How the experiment changed from the proposal}
+
+The question did not change. The design around it did, mostly for time and cost.
+\textbf{Fewer grids.} The proposal had 12 grids with a bonus for 10 right. At 25 seconds a grid,
+12 grids alone would fill the 5-minute estimate, so we cut to 8 counting grids plus the
+attention grid and estimated 4 minutes. The bonus threshold became 7 of 9, about the same
+share as before, and the soft launch confirmed it split workers roughly in half.
+\textbf{A hidden attention grid.} The proposal announced the attention check. We mixed it in
+unannounced and counted it toward the bonus, so the instructions could simply say ``9 grids.''
+\textbf{Our own page instead of Qualtrics.} We needed a hard timer per grid, digits that cannot
+be searched, and balanced assignment, so we wrote a small static web page hosted on GitHub
+Pages and saved data with DataPipe.
+\textbf{25 workers per condition and a \$3 prize.} The proposal planned 30 per condition and a
+\$4 prize. To save cost we ran 25. With fewer workers, fewer qualify and each qualifier's chance
+of the prize rises, so we lowered the prize to \$3 to keep its expected value near \$0.25.
+
+\section{Results}
+
+\subsection{Sample}
+
+Prolific recorded 54 submissions: 50 completed, 2 workers returned the study, 1 timed out, and
+1 was rejected because it had no completion code and no data. Each of the 50 completed
+submissions has a matching data file. One worker completed the task twice within the same
+submission, both times in the fixed condition, and we kept the first attempt. Three workers
+failed the attention grid, one fixed and two lottery. That leaves 23 fixed and 24 lottery
+workers in the analysis. The median completion time on Prolific was 4.35 minutes.
+
+\begin{table}[t]
+  \caption{Outcomes by condition, included workers. Seconds per grid include grids that hit
+  the 25-second limit.}
+  \label{tab:main}
+  \small
+  \begin{tabular}{lrr}
+    \toprule
+                                          & Fixed  & Lottery \\
+    \midrule
+    Workers                               & 23     & 24 \\
+    Grids exactly right (of 8), mean (SD) & 4.78 (2.32) & 4.63 (2.02) \\
+    Mean absolute error per grid          & 0.80   & 1.23 \\
+    Seconds per grid                      & 18.2   & 18.0 \\
+    Grids that hit the time limit         & 6.0\%  & 9.4\% \\
+    Qualified for the bonus               & 43.5\% & 41.7\% \\
+    Quick check right on first try        & 87.0\% & 75.0\% \\
+    Effort rating (1--7), mean            & 6.78   & 6.29 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{../results/fig_correct.pdf}
+  \caption{Number of the 8 counting grids each worker got exactly right. The dashed line is the
+  bonus threshold: 6 counting grids plus the attention grid, which every included worker
+  passed.}
+  \label{fig:correct}
+\end{figure}
+
+\subsection{The lottery did not improve accuracy}
+
+Table~\ref{tab:main} and Figure~\ref{fig:correct} give the main result. Lottery workers
+counted $4.63$ of the 8 grids exactly right, and fixed-bonus workers $4.78$. The difference,
+$-0.16$ grids, is in the opposite direction from our hypothesis and far from significant
+(Welch $t=-0.25$, $p=0.81$; Mann--Whitney $p=0.84$; Cohen's $d=-0.07$). Its 95\% confidence
+interval, $[-1.44, 1.12]$ grids, rules out a lottery advantage of more than about one and a
+half grids. Including the excluded workers changes nothing (difference $-0.16$, $p=0.81$,
+$n=50$). The two distributions in Figure~\ref{fig:correct} are both wide and overlap almost
+completely, and the share of workers who qualified for the bonus is nearly the same, $43.5\%$
+and $41.7\%$.
+
+The per-grid models agree. Adjusting for which grid was counted, the lottery changes the
+log-odds of a correct count by $-0.07$ (95\% CI $[-0.70, 0.57]$, $p=0.84$). Lottery workers'
+errors were slightly larger, by $0.42$ of a seven per grid, but not significantly
+($[-0.40, 1.25]$, $p=0.32$).
+
+\subsection{The lottery did not change time on task}
+
+Effort should show up as time, and it did not differ. Both groups spent about 18 seconds per
+grid (Table~\ref{tab:main}), and among grids answered before the timer the lottery changes
+time by $-0.29$ seconds ($[-2.37, 1.80]$, $p=0.79$). Figure~\ref{fig:grids} shows that the two
+groups took nearly identical time on every grid. Lottery workers ran out of time slightly more
+often, $9.4\%$ of grids against $6.0\%$.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.9\textwidth]{../results/fig_grids.pdf}
+  \caption{Accuracy (left) and median time (right) on each counting grid, by condition. The
+  grid with more 7s is not reliably the harder one, and the two conditions take the same
+  time on every grid.}
+  \label{fig:grids}
+\end{figure*}
+
+\subsection{The manipulation check}
+
+Every worker answered the bonus question correctly before starting; that was required. On the
+first try, $87.0\%$ of fixed-bonus workers and $75.0\%$ of lottery workers were right. The
+lottery rule is harder to understand, but all lottery workers eventually confirmed they were
+entering a draw.
+
+\subsection{What the errors look like}
+
+Of $146$ wrong answers that were not blank, $89.0\%$ were undercounts: workers missed 7s far
+more often than they counted something else as a 7. Only $2.4\%$ of counting grids were left
+blank. Accuracy on individual grids, within a condition, ranged from $39.1\%$ to $78.3\%$, and it did not fall
+steadily with the number of 7s: $64.1\%$ of workers got the grid with 8 sevens right and
+$57.5\%$ the grid with 20 (Figure~\ref{fig:grids}, left). Across workers, time spent was not
+related to accuracy (Spearman $\rho=-0.10$, $p=0.49$).
+
+\section{Discussion}
+
+\subsection{Why the lottery did not help}
+
+We find no evidence that a lottery bonus buys more effort than a fixed bonus of about the same
+expected value. Four explanations fit the data.
+
+\textbf{The probability was not small.} Prospect theory predicts overweighting of
+\emph{small} probabilities. Our lottery told workers that about 25 people took part; with
+about half qualifying, a qualifier's chance was roughly 1 in 12, and in the end 10 lottery
+workers qualified, a chance of 1 in 10. That is in the range where the weighting function is
+close to linear or underweights. A rarer, larger prize would test the theory more sharply,
+though it would also be riskier for workers.
+
+\textbf{The stakes were small.} The fixed bonus was \$0.25 on top of \$0.54 base pay, and
+the lottery's expected value the same. Neither may have been enough to change behavior, in
+which case the payout format cannot matter either. Effort ratings were near the top of the
+scale in both groups ($87.0\%$ and $66.7\%$ chose 7), so workers felt they were already
+trying hard.
+
+\textbf{Time may not buy accuracy in this task.} We chose counting because accuracy should
+depend on care. But time spent did not predict accuracy across workers, most errors were
+missed 7s, and accuracy did not track how many 7s a grid had. Under a 25-second limit, a worker
+who tries harder may not count better. If extra effort does not turn into correct counts, no
+incentive will move accuracy much.
+
+\textbf{There is no effect, or it is small.} DellaVigna and
+Pope~\cite{dellavigna2018motivates} likewise found no evidence of probability weighting in a
+much larger real-effort experiment. Our result points the same way.
+
+\subsection{What this means for requesters}
+
+The lottery did not raise quality, but it did not lower it either, and it costs the same in
+expectation. A requester who prefers to pay one prize instead of many small bonuses can do so
+without losing accuracy, at least on a task like ours. They should not expect the lottery to
+buy better work. The lottery rule was also harder to understand: a quarter of lottery workers
+answered the bonus question wrong at first, against an eighth of fixed-bonus workers.
+
+\subsection{Running the study on Prolific}
+
+\textbf{Completion and checking.} Prolific's completion URL marks a submission complete when the
+worker's browser reaches it, so the page redirected only after the data were saved. Because
+the completion code is visible in a public web page, we matched every Prolific submission to a
+data file before approving anyone. One submission had neither data nor a completion code and
+was rejected.
+
+\textbf{Pay and time.} We estimated 4 minutes and paid \$0.54, Prolific's minimum rate. The
+median worker on Prolific took 4.35 minutes, which brings the effective rate to about \$7.45 per
+hour, below the minimum. Time on Prolific includes loading the page and reading the consent
+form, and our own measure, from consent to the last answer, was a median of 3.9 minutes. A
+first study should budget for the median to exceed the estimate.
+
+\textbf{Soft launch.} The 10-person soft launch was worth it. It confirmed that the bonus
+threshold split workers in about half, the main risk our proposal named, and that the
+25-second timer rarely ran out.
+
+\subsection{Limitations}
+
+\textbf{Power.} With 23 and 24 workers, the study has 80\% power only for effects of about
+$d=0.84$, a large effect. A modest lottery effect could exist and go undetected. Our confidence
+interval does rule out a large positive effect.
+
+\textbf{One prize size and one task.} We tested one prize, one bonus threshold, and one task.
+A rarer, larger prize or a task in which time reliably improves accuracy could give a
+different answer.
+
+\textbf{The bonus terms were stated, not experienced.} Workers learned their bonus rule once,
+with a reminder above each grid. In a repeated relationship, a worker who has never won a
+lottery might respond differently from one who has.
+
+\textbf{Approximate equal value.} The lottery's expected value depends on how many workers
+qualify, which we could only estimate in advance. With 10 qualifiers the realized value was
+\$0.30 per qualifier against \$0.25, which if anything favored the lottery.
+
+\section{Conclusion}
+
+Paying a crowd worker's accuracy bonus as a small chance at a larger prize, instead of a sure
+small payment of the same expected value, did not make workers more accurate or lead them to spend
+more time on a counting task. The point estimate is near zero and slightly favors the fixed bonus,
+and the confidence interval rules out a large benefit. For a requester, a lottery is a
+cost-neutral way to pay bonuses, but not a way to buy better work, at least with chances near 1
+in 10.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}

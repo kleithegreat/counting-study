@@ -98,7 +98,13 @@ If nothing changes, keep those 10 in the data and raise places to 50.
 - **Outcomes**: grids correct per person (Welch t-test, Mann-Whitney, Cohen's d); per-grid correctness (logistic GEE
   clustered by participant, with grid fixed effects); absolute error and seconds per grid (linear mixed models,
   random intercept per participant); share of grids that hit the timer.
-- **Figures**: `fig_correct.png` (grids correct by condition, with the bonus threshold marked), `fig_time.png`.
+- **Figures**: `fig_correct` (grids correct by condition, with the bonus threshold marked) and `fig_grids` (accuracy
+  and time on each grid), as PDF and PNG.
+- `results/results.json` holds every number the paper quotes. It and the figures are committed; everything else in
+  `results/` names participants and stays local.
+
+## The paper
+`paper/report.tex`, built with `nix run .#report`. It quotes `results/results.json` and includes the figures from `results/`.
 
 ## Re-running the tests
 Inside `nix develop`:

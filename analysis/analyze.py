@@ -12,8 +12,9 @@ Writes to --out (default: results/):
     bonuses_prolific.txt paste into Prolific "Bulk bonus payment" (<submission ID>,<amount> per line)
     bonuses_review.csv   who gets what, with Prolific IDs, to check before paying
     lottery_draw.txt     how the lottery winner was drawn (reproducible from the seed)
-    report.md            descriptive stats + tests, ready to paste into the report
-    fig_correct.png, fig_time.png
+    report.md            descriptive stats + tests
+    results.json         every number the paper quotes (no participant IDs; committed)
+    fig_correct.{pdf,png}, fig_grids.{pdf,png}   (committed)
 """
 import argparse
 import json
@@ -30,13 +31,15 @@ import pandas as pd
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 from scipy import stats
+from statsmodels.stats.power import TTestIndPower
 
 warnings.filterwarnings("ignore")  # statsmodels convergence chatter on small samples
 
 FIXED_AMOUNT = 0.25
 LOTTERY_AMOUNT = 3.00
 COND_ORDER = ["fixed", "lottery"]
-COLORS = {"fixed": "#2a6fdb", "lottery": "#e8a400"}
+COLORS = {"fixed": "#257de0", "lottery": "#f47230"}
+INK, MUTED, GRID = "#191919", "#666666", "#e5e5e5"
 
 
 def load(data_dir: Path):
@@ -139,11 +142,17 @@ def read_export(export: Path) -> tuple[pd.DataFrame, str | None, str | None]:
     return sub, pcol, scol
 
 
+def completed(sub: pd.DataFrame) -> pd.DataFrame:
+    """Submissions that finished: returned or timed-out ones are not expected to have data."""
+    status = next((c for c in sub.columns if c.strip().lower() == "status"), None)
+    return sub if status is None else sub[sub[status].isin(["AWAITING REVIEW", "APPROVED"])]
+
+
 def cross_check(p: pd.DataFrame, export: Path) -> list[str]:
     sub, col, _ = read_export(export)
     if col is None:
         return [f"Could not find a participant ID column in {export.name}; columns: {list(sub.columns)}"]
-    on_prolific = set(sub[col].astype(str))
+    on_prolific = set(completed(sub)[col].astype(str))
     have_data = set(p.prolific_pid.dropna().astype(str))
     msgs = []
     missing = sorted(on_prolific - have_data)
@@ -169,14 +178,13 @@ def fmt_p(x):
     return "p = n/a" if x is None or np.isnan(x) else ("p < 0.001" if x < 0.001 else f"p = {x:.3f}")
 
 
-def run_stats(p: pd.DataFrame, trials: pd.DataFrame) -> list[str]:
+def run_stats(p: pd.DataFrame, trials: pd.DataFrame, R: dict) -> list[str]:
     inc = p[p.included]
     t = trials[trials.file.isin(inc.file) & (trials.kind == "scored")].copy()
     t["lottery"] = (t.condition == "lottery").astype(int)
     t["correct_i"] = t.correct.astype(int)
     md = []
 
-    # Descriptives
     desc = inc.groupby("condition").agg(
         n=("pid", "size"),
         grids_correct_mean=("n_correct", "mean"),
@@ -186,76 +194,134 @@ def run_stats(p: pd.DataFrame, trials: pd.DataFrame) -> list[str]:
         timeouts_per_person=("n_timeouts", "mean"),
         bonus_rate=("bonus_eligible", "mean"),
         effort_rating=("effort_rating", "mean"),
+        effort_rating_7=("effort_rating", lambda s: (s == 7).mean()),
+        comprehension_first_try=("comprehension_attempts", lambda s: (s == 1).mean()),
     ).reindex(COND_ORDER)
+    R["conditions"] = desc.round(4).to_dict(orient="index")
     md += ["## Descriptives (included participants)", "", desc.round(2).to_markdown(), ""]
 
     a = inc.loc[inc.condition == "fixed", "n_correct"]
     b = inc.loc[inc.condition == "lottery", "n_correct"]
-    md.append("## Tests")
-    md.append("")
+    md += ["## Tests", ""]
+    T = R.setdefault("tests", {})
     if len(a) >= 2 and len(b) >= 2:
         w = stats.ttest_ind(b, a, equal_var=False)
+        ci = w.confidence_interval()
         u = stats.mannwhitneyu(b, a, alternative="two-sided")
+        T["grids_correct"] = dict(diff=b.mean() - a.mean(), ci=[ci.low, ci.high], welch_t=w.statistic, p=w.pvalue,
+                                  mannwhitney_p=u.pvalue, cohens_d=cohens_d(a, b))
         md.append(f"- Grids correct per person, lottery - fixed: {b.mean() - a.mean():+.2f} "
-                  f"(Welch t = {w.statistic:.2f}, {fmt_p(w.pvalue)}; Mann-Whitney {fmt_p(u.pvalue)}; "
-                  f"Cohen's d = {cohens_d(a, b):.2f})")
+                  f"[95% CI {ci.low:+.2f}, {ci.high:+.2f}] (Welch t = {w.statistic:.2f}, {fmt_p(w.pvalue)}; "
+                  f"Mann-Whitney {fmt_p(u.pvalue)}; Cohen's d = {cohens_d(a, b):.2f})")
+        mde = TTestIndPower().solve_power(nobs1=len(a), ratio=len(b) / len(a), alpha=0.05, power=0.8)
+        R["power"] = dict(n_fixed=len(a), n_lottery=len(b), mde_d_80=mde)
+        md.append(f"- Smallest effect detectable with 80% power at these sizes: d = {mde:.2f}")
+        allp = p[~p.duplicated("pid", keep="first")]
+        a2, b2 = (allp.loc[allp.condition == c, "n_correct"] for c in COND_ORDER)
+        w2 = stats.ttest_ind(b2, a2, equal_var=False)
+        T["grids_correct_no_exclusions"] = dict(n=len(allp), diff=b2.mean() - a2.mean(), p=w2.pvalue)
+        md.append(f"- Same, without exclusions (first attempts, n = {len(allp)}): "
+                  f"{b2.mean() - a2.mean():+.2f} (Welch {fmt_p(w2.pvalue)})")
 
-    def fit(label, fn):
+    def fit(key, label, fn):
         try:
             r = fn()
             coef, pv = r.params["lottery"], r.pvalues["lottery"]
             ci = r.conf_int().loc["lottery"]
+            T[key] = dict(coef=coef, ci=[ci[0], ci[1]], p=pv)
             md.append(f"- {label}: lottery coefficient {coef:+.3f} [95% CI {ci[0]:+.3f}, {ci[1]:+.3f}], {fmt_p(pv)}")
         except Exception as e:  # small or degenerate samples
             md.append(f"- {label}: model did not fit ({type(e).__name__}: {e})")
 
     if t.lottery.nunique() == 2:
-        fit("Per-grid correct (logistic GEE, clustered by participant; coefficient is log-odds)",
+        fit("per_grid_correct_gee", "Per-grid correct (logistic GEE, clustered by participant; coefficient is log-odds)",
             lambda: smf.gee("correct_i ~ lottery + C(grid_id)", groups="pid", data=t,
                             family=sm.families.Binomial(), cov_struct=sm.cov_struct.Exchangeable()).fit())
         ans = t[t.abs_error.notna()]
-        fit("Per-grid absolute error (linear mixed model, random intercept per participant)",
+        fit("abs_error_lmm", "Per-grid absolute error (linear mixed model, random intercept per participant)",
             lambda: smf.mixedlm("abs_error ~ lottery + C(grid_id)", ans, groups=ans["pid"]).fit())
         sub = t[~t.timed_out].copy()
         sub["rt_s"] = sub.rt_ms / 1000
-        fit("Seconds per grid, grids answered before the timer (linear mixed model)",
+        fit("seconds_lmm", "Seconds per grid, grids answered before the timer (linear mixed model)",
             lambda: smf.mixedlm("rt_s ~ lottery + C(grid_id)", sub, groups=sub["pid"]).fit())
-        to = t.groupby(["pid", "condition"]).timed_out.mean().reset_index()
-        md.append(f"- Share of grids that hit the time limit: fixed {to[to.condition=='fixed'].timed_out.mean():.1%}, "
-                  f"lottery {to[to.condition=='lottery'].timed_out.mean():.1%}")
+        to = t.groupby("condition").timed_out.mean().reindex(COND_ORDER)
+        T["timeout_share"] = to.to_dict()
+        md.append(f"- Share of grids that hit the time limit: fixed {to['fixed']:.1%}, lottery {to['lottery']:.1%}")
     md.append("")
+
+    wrong = t[t.answer.notna() & ~t.correct]
+    rho = stats.spearmanr(inc.mean_rt_s, inc.n_correct)
+    by_grid = t.groupby(["correct_answer", "condition"]).agg(
+        share_correct=("correct", "mean"), median_s=("rt_ms", lambda s: s.median() / 1000)).reset_index()
+    R["grids"] = by_grid.round(4).to_dict(orient="records")
+    R["errors"] = dict(
+        wrong_answers=len(wrong),
+        undercount_share=(wrong.answer < wrong.correct_answer).mean(),
+        blank_share=t.answer.isna().mean(),
+        time_vs_correct_spearman=dict(rho=rho.statistic, p=rho.pvalue),
+        share_correct_easiest=by_grid.loc[by_grid.correct_answer == by_grid.correct_answer.min(), "share_correct"].mean(),
+        share_correct_hardest=by_grid.loc[by_grid.correct_answer == by_grid.correct_answer.max(), "share_correct"].mean(),
+    )
+    md += ["## Errors", "",
+           f"- Wrong (non-blank) answers that undercount: {R['errors']['undercount_share']:.0%} of {len(wrong)}",
+           f"- Mean seconds per grid vs grids correct, across people: Spearman rho = {rho.statistic:.2f}, {fmt_p(rho.pvalue)}",
+           ""]
     return md
 
 
 def figures(p: pd.DataFrame, trials: pd.DataFrame, out: Path):
+    plt.rcParams.update({"font.size": 8, "axes.edgecolor": MUTED, "axes.labelcolor": INK, "xtick.color": MUTED,
+                         "ytick.color": MUTED, "text.color": INK, "axes.spines.top": False, "axes.spines.right": False})
     inc = p[p.included]
-    n_scored = trials.loc[trials.kind == "scored", "grid_id"].nunique()
+    t = trials[trials.file.isin(inc.file) & (trials.kind == "scored")]
+    n_scored = t.grid_id.nunique()
+
     # Included people all passed the attention grid, so it already counts 1 toward the bonus.
     thr = inc.bonus_threshold.iloc[0] - 1
-    fig, ax = plt.subplots(figsize=(6.5, 3.6))
+    fig, ax = plt.subplots(figsize=(3.4, 2.1))
     xs = np.arange(0, n_scored + 1)
     for k, c in enumerate(COND_ORDER):
         counts = inc.loc[inc.condition == c, "n_correct"].value_counts().reindex(xs, fill_value=0)
-        ax.bar(xs + (k - 0.5) * 0.4, counts.values, width=0.4, label=c, color=COLORS[c])
+        ax.bar(xs + (k - 0.5) * 0.38, counts.values, width=0.34, label=f"{c} (n={int((inc.condition == c).sum())})",
+               color=COLORS[c])
     ax.set_xticks(xs)
-    ax.axvline(thr - 0.5, color="#555", ls="--", lw=1)
-    ax.text(thr - 0.4, ax.get_ylim()[1] * 0.92, "bonus threshold", fontsize=9, color="#555")
-    ax.set_xlabel(f"Grids counted exactly right (of {n_scored})")
+    ax.axvline(thr - 0.5, color=MUTED, ls="--", lw=0.8)
+    ax.text(thr - 0.4, ax.get_ylim()[1] * 0.95, "bonus", fontsize=7, color=MUTED, va="top")
+    ax.set_xlabel(f"Counting grids exactly right (of {n_scored})")
     ax.set_ylabel("Participants")
-    ax.legend(frameon=False)
-    ax.spines[["top", "right"]].set_visible(False)
-    fig.tight_layout()
-    fig.savefig(out / "fig_correct.png", dpi=160)
-    plt.close(fig)
+    ax.yaxis.grid(True, color=GRID, lw=0.5)
+    ax.set_axisbelow(True)
+    ax.legend(frameon=False, loc="upper left")
+    save(fig, out / "fig_correct")
 
-    t = trials[trials.file.isin(inc.file) & (trials.kind == "scored")]
-    fig, ax = plt.subplots(figsize=(6.5, 3.6))
-    data = [t.loc[t.condition == c, "rt_ms"] / 1000 for c in COND_ORDER]
-    ax.boxplot(data, tick_labels=COND_ORDER, widths=0.5)
-    ax.set_ylabel("Seconds spent per grid")
-    ax.spines[["top", "right"]].set_visible(False)
+    g = t.groupby(["correct_answer", "condition"]).agg(
+        share=("correct", "mean"), sec=("rt_ms", lambda s: s.median() / 1000)).reset_index()
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.2))
+    for ax, col, label in [(axes[0], "share", "Share counted exactly right"),
+                           (axes[1], "sec", "Median seconds on the grid")]:
+        for c in COND_ORDER:
+            d = g[g.condition == c]
+            ax.plot(d.correct_answer, d[col], color=COLORS[c], lw=1.5, marker="o", ms=4, label=c)
+            if col == "share":
+                ax.annotate(c, (d.correct_answer.iloc[-1], d[col].iloc[-1]), xytext=(4, 0), textcoords="offset points",
+                            fontsize=7, color=INK, va="center")
+        ax.set_xticks(sorted(g.correct_answer.unique()))
+        ax.set_xlabel("Number of 7s in the grid")
+        ax.set_ylabel(label)
+        ax.yaxis.grid(True, color=GRID, lw=0.5)
+        ax.set_axisbelow(True)
+    axes[0].set_ylim(0, 1)
+    axes[1].set_ylim(0, 25)
+    axes[1].axhline(25, color=MUTED, ls="--", lw=0.8)
+    axes[1].text(g.correct_answer.min(), 24.3, "time limit", fontsize=7, color=MUTED, va="top")
+    axes[0].legend(frameon=False, loc="lower left")
+    save(fig, out / "fig_grids")
+
+
+def save(fig, stem: Path):
     fig.tight_layout()
-    fig.savefig(out / "fig_time.png", dpi=160)
+    for ext in ("pdf", "png"):
+        fig.savefig(stem.with_suffix("." + ext), dpi=200)
     plt.close(fig)
 
 
@@ -280,11 +346,21 @@ def main():
             submission_ids = dict(zip(sub[pcol].astype(str), sub[scol].astype(str)))
     p = bonuses(p, args.seed, args.out, submission_ids)
 
-    keep = ["pid", "condition", "condition_source", "n_correct", "n_grids", "mean_abs_error", "mean_rt_s",
-            "n_correct_shown", "n_timeouts", "n_blank", "attention_pass", "comprehension_attempts", "effort_rating",
+    keep = ["pid", "condition", "condition_source", "n_correct", "n_correct_shown", "n_grids", "mean_abs_error",
+            "mean_rt_s", "n_timeouts", "n_blank", "attention_pass", "comprehension_attempts", "effort_rating",
             "tab_hidden", "included", "exclusion", "bonus_eligible", "bonus_usd", "started_at", "file", "comment"]
     p[keep].to_csv(args.out / "participants.csv", index=False)
     trials.to_csv(args.out / "trials.csv", index=False)
+
+    first = p[~p.duplicated("pid", keep="first")]
+    minutes = (pd.to_datetime(first.finished_at) - pd.to_datetime(first.started_at)).dt.total_seconds() / 60
+    R = {"sample": dict(
+        files=len(p), people=p.pid.nunique(),
+        by_condition=p.groupby("condition").agg(total=("pid", "size"), included=("included", "sum"))
+                      .reindex(COND_ORDER).to_dict(orient="index"),
+        exclusions=p.loc[~p.included].groupby(["exclusion", "condition"]).size().unstack(fill_value=0)
+                    .to_dict(orient="index") if (~p.included).any() else {},
+        median_minutes_consent_to_finish=minutes.median())}
 
     md = ["# Results", ""]
     counts = p.groupby("condition").agg(total=("pid", "size"), included=("included", "sum")).reindex(COND_ORDER)
@@ -297,16 +373,27 @@ def main():
     if (p.condition_source == "random_fallback").any():
         md += [f"Note: {int((p.condition_source == 'random_fallback').sum())} participant(s) were assigned by "
                "coin flip because DataPipe was unreachable.", ""]
-    md += run_stats(p, trials)
+    md += run_stats(p, trials, R)
     paid = p[p.bonus_usd > 0]
+    R["bonuses"] = dict(
+        eligible=first.groupby("condition").bonus_eligible.sum().reindex(COND_ORDER).astype(int).to_dict(),
+        fixed_amount=FIXED_AMOUNT, lottery_amount=LOTTERY_AMOUNT, seed=args.seed, total=paid.bonus_usd.sum())
     md += ["## Bonuses", "",
            f"- Fixed: {int((paid.condition == 'fixed').sum())} x ${FIXED_AMOUNT:.2f}",
            f"- Lottery: {int((paid.condition == 'lottery').sum())} winner(s) x ${LOTTERY_AMOUNT:.2f} "
            f"(seed {args.seed}; see lottery_draw.txt)",
            f"- Total bonuses: ${paid.bonus_usd.sum():.2f} (plus Prolific's fee)", ""]
     if args.prolific_export:
+        sub, _, _ = read_export(args.prolific_export)
+        norm = {c.strip().lower(): c for c in sub.columns}
+        R["prolific"] = {"submissions": len(sub)}
+        if "status" in norm:
+            R["prolific"]["status"] = sub[norm["status"]].value_counts().to_dict()
+        if "time taken" in norm:
+            R["prolific"]["median_minutes"] = pd.to_numeric(completed(sub)[norm["time taken"]]).median() / 60
         md += ["## Prolific cross-check", "", *[f"- {m}" for m in cross_check(p, args.prolific_export)], ""]
     (args.out / "report.md").write_text("\n".join(md))
+    (args.out / "results.json").write_text(json.dumps(R, indent=2, default=float) + "\n")
     figures(p, trials, args.out)
     print("\n".join(md))
     print(f"\nWrote outputs to {args.out}/")
