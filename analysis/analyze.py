@@ -126,7 +126,7 @@ def bonuses(p: pd.DataFrame, seed: int, out: Path, submission_ids: dict | None) 
     ok = pay[pay.submission_id.notna()]
     (out / "bonuses_prolific.txt").write_text(
         "".join(f"{r.submission_id},{r.bonus_usd:.2f}\n" for r in ok.itertuples()))
-    pay[["prolific_pid", "submission_id", "submission_id_source", "condition", "n_correct", "bonus_usd"]].to_csv(
+    pay[["prolific_pid", "submission_id", "submission_id_source", "condition", "n_correct_shown", "bonus_usd"]].to_csv(
         out / "bonuses_review.csv", index=False)
     return p
 

@@ -77,10 +77,9 @@ If nothing changes, keep those 10 in the data and raise places to 50.
 
 1. In Google Drive, download the DataPipe folder and unzip it into `data/`.
 2. On Prolific, export the submissions CSV (Submissions -> download).
-3. Run:
+3. Run (`nix develop` gives Python, Chromium and the Prolific CLI, all pinned in `flake.nix`):
    ```
-   pip install pandas numpy scipy statsmodels matplotlib tabulate
-   python analysis/analyze.py data --prolific-export prolific_export.csv --out results
+   nix develop -c python analysis/analyze.py data --prolific-export prolific_export.csv --out results
    ```
 4. Read `results/report.md`, especially the **Prolific cross-check** section. Any submission with **no data file**
    didn't do the task. Review or reject it before approving.
@@ -102,6 +101,7 @@ If nothing changes, keep those 10 in the data and raise places to 50.
 - **Figures**: `fig_correct.png` (grids correct by condition, with the bonus threshold marked), `fig_time.png`.
 
 ## Re-running the tests
+Inside `nix develop`:
 ```
 python stimuli/make_grids.py          # regenerate grids (fixed seed: identical output)
 python tests/e2e_test.py              # headless Chrome run-through of both conditions, save failure, phone block
